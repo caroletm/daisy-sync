@@ -10,3 +10,14 @@ export async function bookSeats(slotId: string, seats: number) {
   if (error) throw new Error(error.message);
   return data;
 }
+
+export async function bookPartnerSeats(sessionId: string, partnerBookingId: string, seats: number) {
+  const { data, error } = await supabase.rpc("book_partner_seats", {
+    p_session_id: sessionId,
+    p_partner_booking_id: partnerBookingId,
+    p_seats: seats,
+  });
+
+  if (error) throw new Error(error.message);
+  return data;
+}
