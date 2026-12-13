@@ -1,5 +1,5 @@
 import { supabase } from "@/lib/supabase";
-import { bookPartnerSeats } from "@/lib/bookings";
+import { bookPartnerSeats, cancelPartnerBooking } from "@/lib/bookings";
 
 export async function POST(request: Request) {
   // 1. Read the message sent by Artisia
@@ -46,6 +46,10 @@ export async function POST(request: Request) {
       if (booking.status === "overbooked") {
         console.warn("Booking overbooked:", booking);
       }
+    }
+
+     if (body.type === "booking.cancelled") {
+      await cancelPartnerBooking(body.data.booking_id);
     }
 
     // 5. Everything worked: save the date, so this message is ignored next time

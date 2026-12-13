@@ -21,3 +21,15 @@ export async function bookPartnerSeats(sessionId: string, partnerBookingId: stri
   if (error) throw new Error(error.message);
   return data;
 }
+
+export async function cancelPartnerBooking(partnerBookingId: string) {
+  const { data, error } = await supabase
+    .from("bookings")
+    .update({ status: "cancelled" })
+    .eq("partner_booking_id", partnerBookingId)
+    .select()
+    .single();
+
+  if (error) throw new Error(error.message);
+  return data;
+}
