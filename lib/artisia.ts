@@ -1,7 +1,7 @@
 import { supabase } from "./supabase";
 
 // How many seats Artisia can sell: total seats minus the seats sold by Daisy
-async function getArtisiaCapacity(slotId: string) {
+export async function getArtisiaCapacity(slotId: string) {
   // 1. Read the total number of seats of this slot
   const { data: slot, error: slotError } = await supabase
     .from("slots")
