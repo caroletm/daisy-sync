@@ -13,22 +13,25 @@ plateforme partenaire fictive.
 Daisy est la source de vérité : c'est sa base qui sait combien de places sont
 vendues.
 
-- **Daisy → Artisia :** après une vente dans Daisy, j'envoie à Artisia le nombre
-  de places qu'elle peut vendre (capacité du cours − places vendues par Daisy).
+- **Daisy → Artisia :** après une vente dans Daisy ou un changement de capacité,
+  j'envoie à Artisia le nombre de places qu'elle peut vendre (capacité du cours −
+  places vendues par Daisy).
 - **Artisia → Daisy :** quand Artisia vend ou annule une réservation, elle me
   prévient avec un webhook, et je mets à jour ma base.
 
 | Route | Rôle |
 |---|---|
 | `GET /api/slots` | Liste des créneaux |
+| `PATCH /api/slots/{id}` | Modifier la capacité d'un créneau |
 | `POST /api/bookings` | Réserver dans Daisy |
 | `POST /api/webhooks/artisia` | Recevoir les ventes et annulations d'Artisia |
 | `POST /api/sync-artisia` | Réparer les écarts avec Artisia, appelée toutes les 15 minutes |
+| `GET /api/alerts` | Les problèmes à montrer à l'artisan |
 | `PATCH /api/mock-artisia/sessions/{id}` | Fausse Artisia, avec ses lenteurs et ses erreurs 500 |
 
 | Dossier ou fichier | Contenu |
 |---|---|
-| `lib/` | La logique : réservations, envoi à Artisia |
+| `lib/` | La logique : réservations, capacité, envoi à Artisia, alertes |
 | `app/api/` | Les routes |
 | `db/` | Les tables, les fonctions SQL et les données de test |
 | `vercel.json` | L'horaire de la tâche automatique |
@@ -37,7 +40,7 @@ vendues.
 
 ### 1. Deux clients prennent la dernière place au même instant
 
-**Oui, mon système peut surréserver, mais seulement entre Daisy et Artisia.**
+**Oui, mon système peut surréserver, mais jamais entre deux clients de Daisy.**
 
 #### Deux clients dans Daisy : impossible, grâce à un verrou
 
@@ -81,8 +84,19 @@ l'autre :
 - plus longtemps si Artisia est en panne, ou si un webhook arrive en retard ou
   n'arrive jamais.
 
-**Pas encore fait :** prévenir l'artisan. Aujourd'hui, la surréservation est
-seulement enregistrée en base et écrite dans les logs.
+**Ce que verrait l'artisan :** la route `GET /api/alerts` liste les créneaux
+surréservés, par exemple « Surréservation : 9 places vendues pour 8 places. »
+
+*Un deuxième bug corrigé.* Au départ, je ne comptais pas les réservations
+`overbooked` dans les places vendues. Si un autre client annulait, Daisy croyait
+avoir une place libre et la revendait. Maintenant, je compte toutes les
+réservations qui ne sont pas annulées.
+
+#### L'artisan baisse la capacité : possible aussi
+
+S'il passe de 8 à 5 places alors que 7 sont vendues, j'accepte : il connaît son
+atelier, et refuser laisserait Daisy vendre la 8e place. Les ventes s'arrêtent tout
+de suite, et l'alerte lui montre qu'il y a 2 personnes de trop.
 
 ### 2. Artisia est injoignable pendant 20 minutes
 
@@ -96,14 +110,12 @@ d'Artisia peuvent en prendre 6.
 Le risque : Artisia continue avec l'ancien nombre de places. Par exemple, elle
 croit pouvoir en vendre 6 alors qu'il n'en reste que 5.
 
-**Ce que voit l'artisan :** rien aujourd'hui, car je n'ai pas fait d'écran. Mais
-l'information est déjà dans la table `partner_sessions` :
+**Ce que verrait l'artisan :** une alerte, donnée par `GET /api/alerts`, par exemple
+« Artisia n'est pas à jour. Dernier envoi : 6. Nombre actuel : 5. »
 
-- `last_pushed_capacity` : le dernier nombre de places accepté par Artisia ;
-- `last_synced_at` : l'heure de cet envoi.
-
-Je l'utiliserais pour afficher un message dans Daisy : « Artisia n'est pas à jour.
-Dernier envoi à 14h00 : 6 places. Nombre actuel : 5. »
+Pour la trouver, je compare le bon nombre avec `last_pushed_capacity`, le dernier
+nombre accepté par Artisia, que je garde dans la table `partner_sessions`. Je n'ai
+pas fait d'écran : la route donne les messages à afficher dans Daisy.
 
 #### Au retour d'Artisia
 
@@ -128,11 +140,15 @@ pourrait la créer en double.
 - 15 minutes est le minimum sur l'offre gratuite de Vercel, qui peut aussi décaler
   le lancement. L'écart peut donc durer environ 30 minutes après la panne. En
   production, je lancerais la tâche plus souvent.
-- Si Artisia a déjà vendu plus que le nouveau nombre, elle le refuse (`409`). La
-  tâche ne peut pas réparer ce cas : l'erreur est écrite dans les logs, et c'est à
-  l'artisan de décider.
+- Si Artisia a déjà vendu plus que le nouveau nombre, elle le refuse (`409`) et
+  garde l'ancien. Je lui envoie alors le nombre qu'elle a déjà vendu, pour qu'elle
+  ne vende plus rien. L'alerte reste visible, et c'est à l'artisan de décider.
 - Les créneaux sont traités un par un. Avec beaucoup d'écarts à la fois, il
   faudrait étaler les appels pour respecter la limite d'Artisia.
+- Si deux envois arrivent dans le mauvais ordre, Artisia peut garder l'ancien
+  nombre. Dans certains cas, ma base croit que tout est à jour et le rattrapage ne
+  le voit pas. Pour l'éviter, il faudrait envoyer les mises à jour d'un même
+  créneau une par une.
 
 **Dans l'autre sens,** si un webhook d'Artisia n'arrive jamais, il me manque une
 vente. Ce n'est pas encore fait, mais la même tâche pourrait appeler
@@ -186,8 +202,8 @@ confiance d'un client.
 - **vente chez Artisia :** je ne peux pas la refuser, car le client a déjà sa
   confirmation. Je l'enregistre en `overbooked` au lieu de la cacher.
 
-Mon choix est donc respecté à 100 % dans Daisy, mais pas avec Artisia (voir
-question 1).
+Daisy ne vend donc jamais une place de trop, mais je ne peux pas le garantir pour
+Artisia (voir question 1).
 
 **Ce que je dis à l'artisan qui a perdu une vente :**
 
@@ -197,25 +213,28 @@ question 1).
 > vente. Je préfère vous laisser cette décision plutôt que de vendre une place que
 > vous n'avez peut-être pas. »
 
-Modifier la capacité depuis Daisy n'est pas encore codé : il faudrait une route
-qui change la capacité, puis appelle `pushCapacity`.
+C'est possible avec la route `PATCH /api/slots/{id}` : elle change la capacité, puis
+envoie le nouveau nombre à Artisia.
 
 ## Ce que je n'ai pas fait, et pourquoi
 
 J'ai donné la priorité à la synchronisation dans les deux sens et à la
 surréservation. Voici ce qui manque, du plus important au moins important :
 
-1. **La sécurité.** Je ne vérifie pas la signature des webhooks : n'importe qui
-   peut en envoyer un faux. La route `sync-artisia` n'est pas protégée non plus,
-   mais elle ne peut envoyer que le bon nombre de places. À faire avant toute mise
-   en production.
-2. **Prévenir l'artisan** d'une surréservation ou d'un écart avec Artisia.
-   Aujourd'hui, c'est seulement visible en base et dans les logs.
-3. **Gérer un cours depuis Daisy :** modifier sa capacité, l'annuler, ou annuler
-   une réservation.
-4. **Compléter le reste :** traiter le webhook `session.updated` (reçu, mais
-   ignoré), enregistrer les clients, ajouter un deuxième partenaire et écrire des
-   tests automatiques. J'ai testé à la main les cas importants : ventes
+1. **La sécurité.** Je ne vérifie pas la signature des webhooks, et il n'y a pas de
+   connexion : n'importe qui peut envoyer un faux webhook ou changer une capacité.
+   À faire avant toute mise en production.
+2. **Montrer les alertes à l'artisan.** La route `GET /api/alerts` donne les
+   messages, mais il n'y a ni écran pour les afficher, ni mail pour le prévenir.
+3. **Gérer plusieurs partenaires.** La table `partner_sessions` est prête, mais le
+   code ne connaît qu'Artisia. Pour chaque partenaire, le calcul deviendrait :
+   capacité − ventes Daisy − ventes de tous les autres partenaires. Et à chaque
+   vente d'un partenaire, il faudrait prévenir tous les autres.
+4. **Annuler un cours ou une réservation depuis Daisy.** Changer le statut est
+   facile, mais il faut aussi prévenir et rembourser les clients. Pour un cours
+   annulé, je ne sais pas quel statut envoyer à Artisia : l'énoncé ne le dit pas.
+5. **Compléter le reste :** traiter le webhook `session.updated` (reçu, mais
+   ignoré), enregistrer les clients et écrire des tests automatiques. J'ai testé à la main les cas importants : ventes
    simultanées, webhook en double, annulation, Artisia en panne.
 
 **Limites de ma fausse Artisia :** elle ne vérifie pas de clé d'accès, n'applique
@@ -242,3 +261,21 @@ pas la limite de 60 appels par minute, et compte ses ventes dans ma base.
    ```
 
 3. Lancer `npm install`, puis `npm run dev`
+
+## Essayer
+
+```bash
+# Voir les créneaux, et copier l'id de l'un d'eux
+curl http://localhost:3000/api/slots
+
+# Réserver 2 places (remplacer SLOT_ID par l'id copié)
+curl -X POST http://localhost:3000/api/bookings \
+  -H "Content-Type: application/json" \
+  -d '{"slotId": "SLOT_ID", "seats": 2}'
+
+# Voir les alertes
+curl http://localhost:3000/api/alerts
+
+# Lancer le rattrapage (en local, la tâche automatique ne tourne pas)
+curl -X POST http://localhost:3000/api/sync-artisia
+```
