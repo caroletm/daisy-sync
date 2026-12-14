@@ -39,6 +39,7 @@ vendues.
 | `app/api/` | Les routes |
 | `app/slots/` | La page des créneaux |
 | `db/` | Les tables, les fonctions SQL et les données de test |
+| `table_SQL.md` | La structure de la base de données |
 | `vercel.json` | L'horaire de la tâche automatique |
 
 ## Les 4 questions
@@ -205,8 +206,9 @@ confiance d'un client.
 - **vente chez Artisia :** je ne peux pas la refuser, car le client a déjà sa
   confirmation. Je l'enregistre en `overbooked` au lieu de la cacher.
 
-Daisy ne vend donc jamais une place de trop, mais je ne peux pas le garantir pour
-Artisia (voir question 1).
+Daisy ne vend donc jamais plus de places que ce qu'elle voit dans sa base. Mais si
+une vente d'Artisia arrive en retard, une surréservation reste possible (voir
+question 1).
 
 **Ce que je dis à l'artisan qui a perdu une vente :**
 
@@ -236,9 +238,13 @@ surréservation. Voici ce qui manque, du plus important au moins important :
 4. **Annuler un cours ou une réservation depuis Daisy.** Changer le statut est
    facile, mais il faut aussi prévenir et rembourser les clients. Pour un cours
    annulé, je ne sais pas quel statut envoyer à Artisia : l'énoncé ne le dit pas.
-5. **Compléter le reste :** traiter le webhook `session.updated` (reçu, mais
-   ignoré), enregistrer les clients et écrire des tests automatiques. J'ai testé à la main les cas importants : ventes
-   simultanées, webhook en double, annulation, Artisia en panne.
+5. **Traiter le webhook `session.updated`.** Si l'artisan modifie un cours
+   directement chez Artisia, je reçois le message, mais je n'en fais rien. Il
+   faudrait renvoyer le bon nombre de places. L'énoncé ne montre pas le contenu de
+   ce message.
+6. **Enregistrer les clients et écrire des tests automatiques.** J'ai testé à la
+   main les cas importants : ventes simultanées, webhook en double, annulation,
+   Artisia en panne.
 
 **Limites de ma fausse Artisia :** elle ne vérifie pas de clé d'accès, n'applique
 pas la limite de 60 appels par minute, et compte ses ventes dans ma base.
