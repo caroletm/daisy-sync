@@ -9,13 +9,13 @@ export default function Home() {
           <h1>Daisy Sync</h1>
           <p>
             Cette API synchronise les places d&apos;un cours entre Daisy et Artisia, une plateforme
-            partenaire fictive. Il n&apos;y a pas d&apos;écran : tout est expliqué dans le README.
+            partenaire fictive. Tout est expliqué dans le README.
           </p>
           <div className={styles.ctas}>
             <a className={styles.primary} href="https://github.com/caroletm/daisy-sync">
               Code et README
             </a>
-            <Link className={styles.secondary} href="/api/slots" prefetch={false}>
+            <Link className={styles.secondary} href="/slots">
               Voir les créneaux
             </Link>
           </div>

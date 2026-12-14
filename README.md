@@ -5,8 +5,11 @@
 Cette API synchronise les places d'un cours entre Daisy et Artisia, une
 plateforme partenaire fictive.
 
-- **En ligne :** https://daisy-sync.vercel.app/api/slots
-- **Stack :** Next.js (API seule), TypeScript, Supabase (PostgreSQL), Vercel
+- **En ligne :** https://daisy-sync.vercel.app
+- **Stack :** Next.js (une API et une page de lecture), TypeScript, Supabase (PostgreSQL), Vercel
+
+Je n'ai pas utilisé Tailwind, proposé dans l'énoncé : le sujet porte sur l'API, et
+je n'ai que deux pages très simples. Un peu de CSS suffit, sans outil en plus.
 
 ## Comment ça marche
 
@@ -21,6 +24,7 @@ vendues.
 
 | Route | Rôle |
 |---|---|
+| `/slots` | Page qui montre les créneaux et les alertes |
 | `GET /api/slots` | Liste des créneaux |
 | `PATCH /api/slots/{id}` | Modifier la capacité d'un créneau |
 | `POST /api/bookings` | Réserver dans Daisy |
@@ -33,6 +37,7 @@ vendues.
 |---|---|
 | `lib/` | La logique : réservations, capacité, envoi à Artisia, alertes |
 | `app/api/` | Les routes |
+| `app/slots/` | La page des créneaux |
 | `db/` | Les tables, les fonctions SQL et les données de test |
 | `vercel.json` | L'horaire de la tâche automatique |
 
@@ -84,8 +89,7 @@ l'autre :
 - plus longtemps si Artisia est en panne, ou si un webhook arrive en retard ou
   n'arrive jamais.
 
-**Ce que verrait l'artisan :** la route `GET /api/alerts` liste les créneaux
-surréservés, par exemple « Surréservation : 9 places vendues pour 8 places. »
+**Ce que voit l'artisan :** une alerte en haut de la page `/slots`, par exemple « Surréservation : 9 places vendues pour 8 places. »
 
 *Un deuxième bug corrigé.* Au départ, je ne comptais pas les réservations
 `overbooked` dans les places vendues. Si un autre client annulait, Daisy croyait
@@ -110,12 +114,11 @@ d'Artisia peuvent en prendre 6.
 Le risque : Artisia continue avec l'ancien nombre de places. Par exemple, elle
 croit pouvoir en vendre 6 alors qu'il n'en reste que 5.
 
-**Ce que verrait l'artisan :** une alerte, donnée par `GET /api/alerts`, par exemple
+**Ce que voit l'artisan :** une alerte en haut de la page `/slots`, par exemple
 « Artisia n'est pas à jour. Dernier envoi : 6. Nombre actuel : 5. »
 
 Pour la trouver, je compare le bon nombre avec `last_pushed_capacity`, le dernier
-nombre accepté par Artisia, que je garde dans la table `partner_sessions`. Je n'ai
-pas fait d'écran : la route donne les messages à afficher dans Daisy.
+nombre accepté par Artisia, que je garde dans la table `partner_sessions`.
 
 #### Au retour d'Artisia
 
@@ -224,8 +227,8 @@ surréservation. Voici ce qui manque, du plus important au moins important :
 1. **La sécurité.** Je ne vérifie pas la signature des webhooks, et il n'y a pas de
    connexion : n'importe qui peut envoyer un faux webhook ou changer une capacité.
    À faire avant toute mise en production.
-2. **Montrer les alertes à l'artisan.** La route `GET /api/alerts` donne les
-   messages, mais il n'y a ni écran pour les afficher, ni mail pour le prévenir.
+2. **Prévenir l'artisan par mail.** Les alertes sont affichées sur la page `/slots`,
+   mais il doit l'ouvrir pour les voir.
 3. **Gérer plusieurs partenaires.** La table `partner_sessions` est prête, mais le
    code ne connaît qu'Artisia. Pour chaque partenaire, le calcul deviendrait :
    capacité − ventes Daisy − ventes de tous les autres partenaires. Et à chaque
