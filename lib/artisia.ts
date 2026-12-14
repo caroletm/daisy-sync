@@ -31,6 +31,16 @@ async function getArtisiaCapacity(slotId: string) {
   return Math.max(0, slot.capacity - soldByDaisy);
 }
 
+// Sends one PATCH to Artisia
+function sendCapacity(sessionId: string, capacity: number) {
+  return fetch(`${process.env.ARTISIA_API_URL}/sessions/${sessionId}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ capacity }),
+    signal: AbortSignal.timeout(8000),
+  });
+}
+
 // Tells Artisia how many seats it can sell for this slot
 export async function pushCapacity(slotId: string) {
   // 1. Find the name of this slot at Artisia
@@ -45,21 +55,21 @@ export async function pushCapacity(slotId: string) {
   if (!session) return; // Not sold on Artisia: nobody to tell
 
   // 2. Compute the number of seats Artisia can sell
-  const capacity = await getArtisiaCapacity(slotId);
+  let capacity = await getArtisiaCapacity(slotId);
 
   // 3. Send this number to Artisia
-  const url = `${process.env.ARTISIA_API_URL}/sessions/${session.session_id}`;
+  let response = await sendCapacity(session.session_id, capacity);
 
-  const response = await fetch(url, {
-    method: "PATCH",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ capacity }),
-    signal: AbortSignal.timeout(8000),
-  });
+  // Artisia already sold more than that: send what it has sold, so it stops selling
+  if (response.status === 409) {
+    const { booked } = await response.json();
+    capacity = booked;
+    response = await sendCapacity(session.session_id, capacity);
+  }
 
   if (!response.ok) throw new Error(`Artisia answered ${response.status}`);
 
-    // 4. Artisia said yes: write down what we sent, and when
+  // 4. Artisia said yes: write down the number it accepted, and when
   const { error: updateError } = await supabase
     .from("partner_sessions")
     .update({
