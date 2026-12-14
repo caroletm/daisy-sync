@@ -23,13 +23,15 @@ vendues.
 | `GET /api/slots` | Liste des créneaux |
 | `POST /api/bookings` | Réserver dans Daisy |
 | `POST /api/webhooks/artisia` | Recevoir les ventes et annulations d'Artisia |
+| `POST /api/sync-artisia` | Réparer les écarts avec Artisia, appelée toutes les 15 minutes |
 | `PATCH /api/mock-artisia/sessions/{id}` | Fausse Artisia, avec ses lenteurs et ses erreurs 500 |
 
-| Dossier | Contenu |
+| Dossier ou fichier | Contenu |
 |---|---|
 | `lib/` | La logique : réservations, envoi à Artisia |
 | `app/api/` | Les routes |
 | `db/` | Les tables, les fonctions SQL et les données de test |
+| `vercel.json` | L'horaire de la tâche automatique |
 
 ## Les 4 questions
 
@@ -105,27 +107,38 @@ Dernier envoi à 14h00 : 6 places. Nombre actuel : 5. »
 
 #### Au retour d'Artisia
 
-**Aujourd'hui, rien n'est renvoyé automatiquement.** L'écart est corrigé seulement
-à la prochaine vente Daisy sur ce créneau, car `pushCapacity` recalcule et envoie
-toujours le nombre complet.
-
-**Ce que j'ajouterais :** une tâche qui se lance toutes les 5 minutes. Pour chaque
-créneau, elle compare le bon nombre (capacité − ventes Daisy) avec
-`last_pushed_capacity` :
+**L'écart se répare tout seul.** Toutes les 15 minutes, Vercel appelle la route
+`POST /api/sync-artisia`. Pour chaque créneau, elle compare le bon nombre
+(capacité − ventes Daisy) avec `last_pushed_capacity` :
 
 - s'ils sont différents, elle relance `pushCapacity` ;
-- s'ils sont identiques, elle ne fait rien. Cela évite aussi de dépasser la limite
-  de 60 appels par minute d'Artisia.
+- s'ils sont identiques, elle n'appelle pas Artisia. Cela économise sa limite de
+  60 appels par minute.
+
+Je l'ai testé : une vente pendant une panne simulée, puis Artisia revient. La route
+envoie le bon nombre, et au passage suivant elle n'envoie plus rien.
 
 Relancer est sans risque : j'envoie « tu peux vendre 5 places », pas « enlève une
 place ». Le recevoir deux fois donne toujours 5. C'est pour cela que j'ai choisi
 `PATCH` sur la capacité, et pas `POST` pour créer la réservation chez Artisia, qui
 pourrait la créer en double.
 
+**Les limites :**
+
+- 15 minutes est le minimum sur l'offre gratuite de Vercel, qui peut aussi décaler
+  le lancement. L'écart peut donc durer environ 30 minutes après la panne. En
+  production, je lancerais la tâche plus souvent.
+- Si Artisia a déjà vendu plus que le nouveau nombre, elle le refuse (`409`). La
+  tâche ne peut pas réparer ce cas : l'erreur est écrite dans les logs, et c'est à
+  l'artisan de décider.
+- Les créneaux sont traités un par un. Avec beaucoup d'écarts à la fois, il
+  faudrait étaler les appels pour respecter la limite d'Artisia.
+
 **Dans l'autre sens,** si un webhook d'Artisia n'arrive jamais, il me manque une
-vente. La même tâche pourrait appeler `GET /sessions` et comparer le nombre de
-places vendues chez Artisia (`booked`) avec le mien. Elle signalerait l'écart à
-l'artisan, mais ne pourrait pas retrouver le détail de la réservation.
+vente. Ce n'est pas encore fait, mais la même tâche pourrait appeler
+`GET /sessions` et comparer le nombre de places vendues chez Artisia (`booked`)
+avec le mien. Elle signalerait l'écart à l'artisan, mais ne pourrait pas retrouver
+le détail de la réservation.
 
 ### 3. Le même webhook arrive trois fois
 
@@ -192,20 +205,18 @@ qui change la capacité, puis appelle `pushCapacity`.
 J'ai donné la priorité à la synchronisation dans les deux sens et à la
 surréservation. Voici ce qui manque, du plus important au moins important :
 
-- **Vérifier la signature des webhooks.** Aujourd'hui, n'importe qui peut envoyer
-  un faux webhook. À faire avant toute mise en production.
-- **Rattraper les écarts après une panne** (question 2) **et prévenir l'artisan**
-  d'une surréservation (question 1).
-- **Modifier la capacité ou annuler un créneau** depuis Daisy. La réservation ne
-  vérifie pas non plus si le créneau est annulé.
-- **Annuler une réservation Daisy.**
-- **Le webhook `session.updated` :** il est reçu, mais ignoré.
-- **Enregistrer les clients :** la table `customers` existe, mais n'est pas encore
-  remplie.
-- **Le deuxième partenaire :** la table `partner_sessions` est prévue pour
-  plusieurs partenaires, mais le code ne gère qu'Artisia.
-- **Les tests automatiques :** j'ai testé à la main les cas importants (ventes
-  simultanées, webhook en double, annulation, Artisia en panne).
+1. **La sécurité.** Je ne vérifie pas la signature des webhooks : n'importe qui
+   peut en envoyer un faux. La route `sync-artisia` n'est pas protégée non plus,
+   mais elle ne peut envoyer que le bon nombre de places. À faire avant toute mise
+   en production.
+2. **Prévenir l'artisan** d'une surréservation ou d'un écart avec Artisia.
+   Aujourd'hui, c'est seulement visible en base et dans les logs.
+3. **Gérer un cours depuis Daisy :** modifier sa capacité, l'annuler, ou annuler
+   une réservation.
+4. **Compléter le reste :** traiter le webhook `session.updated` (reçu, mais
+   ignoré), enregistrer les clients, ajouter un deuxième partenaire et écrire des
+   tests automatiques. J'ai testé à la main les cas importants : ventes
+   simultanées, webhook en double, annulation, Artisia en panne.
 
 **Limites de ma fausse Artisia :** elle ne vérifie pas de clé d'accès, n'applique
 pas la limite de 60 appels par minute, et compte ses ventes dans ma base.

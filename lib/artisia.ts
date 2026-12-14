@@ -27,7 +27,8 @@ async function getArtisiaCapacity(slotId: string) {
     soldByDaisy += booking.seats;
   }
 
-  return slot.capacity - soldByDaisy;
+  // Never below 0: Daisy may have sold more than the new capacity
+  return Math.max(0, slot.capacity - soldByDaisy);
 }
 
 // Tells Artisia how many seats it can sell for this slot
