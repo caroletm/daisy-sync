@@ -306,7 +306,7 @@ curl -X POST http://localhost:3000/api/sync-artisia
 
 ### Mon journal de bord
 
-**Temps passé :** environ 13h30. Vendredi 4h30, samedi 1h, dimanche 5h, lundi 3h.
+**Temps passé :** environ 10h. Vendredi 3h, samedi 1h, dimanche 3h, lundi 3h.
 
 **Dans quel ordre :**
 
