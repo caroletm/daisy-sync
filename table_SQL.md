@@ -26,7 +26,7 @@
 | Name | Type | Constraints |
 |------|------|-------------|
 | `id` | `uuid` | Primary |
-| `course_id` | `uuid` |  |
+| `course_id` | `uuid` | Foreign key → `courses.id` |
 | `starts_at` | `timestamptz` |  |
 | `capacity` | `int8` |  |
 | `status` | `slot_status` |  |
@@ -38,8 +38,8 @@
 | Name | Type | Constraints |
 |------|------|-------------|
 | `id` | `uuid` | Primary |
-| `slot_id` | `uuid` |  |
-| `customer_id` | `uuid` |  Nullable |
+| `slot_id` | `uuid` | Foreign key → `slots.id` |
+| `customer_id` | `uuid` | Nullable, Foreign key → `customers.id` |
 | `source` | `booking_source` |  |
 | `partner_booking_id` | `text` |  Nullable Unique |
 | `seats` | `int8` |  |
@@ -53,12 +53,16 @@
 | Name | Type | Constraints |
 |------|------|-------------|
 | `id` | `uuid` | Primary |
-| `slot_id` | `uuid` |  |
+| `slot_id` | `uuid` | Foreign key → `slots.id` |
 | `partner` | `text` |  |
 | `session_id` | `text` |  |
 | `external_ref` | `text` |  |
 | `last_pushed_capacity` | `int8` |  Nullable |
 | `last_synced_at` | `timestamptz` |  Nullable |
+
+Unique together:
+- `partner` + `session_id`
+- `partner` + `slot_id`
 
 ## Table `webhook_events`
 
