@@ -5,17 +5,23 @@ language plpgsql
 as $$
 declare
   v_capacity int;
+  v_status   slot_status;
   v_booked   int;
   v_booking  bookings;
 begin
-  -- 1. Read the capacity AND lock the slot row until the end of the transaction
-  select capacity into v_capacity
+  -- 1. Read the capacity and status AND lock the slot row until the end of the transaction
+  select capacity, status into v_capacity, v_status
   from slots
   where id = p_slot_id
   for update;
 
   if not found then
     raise exception 'slot_not_found';
+  end if;
+
+  -- A cancelled slot cannot be booked, even if seats are left
+  if v_status = 'cancelled' then
+    raise exception 'slot_cancelled';
   end if;
 
   -- 2. Sum the seats of confirmed bookings (0 if none)

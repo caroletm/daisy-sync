@@ -29,7 +29,7 @@ export async function POST(request: Request) {
     return Response.json(booking, { status: 201 });
   } catch (e) {
     const message = (e as Error).message;
-    if (message === "not_enough_seats") {
+    if (message === "not_enough_seats" || message === "slot_cancelled") {
       return Response.json({ error: message }, { status: 409 });
     }
     if (message === "slot_not_found") {
