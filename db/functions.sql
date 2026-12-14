@@ -24,10 +24,10 @@ begin
     raise exception 'slot_cancelled';
   end if;
 
-  -- 2. Sum the seats of confirmed bookings (0 if none)
+  -- 2. Sum the seats already sold (0 if none). Overbooked ones count too: these people are coming
   select coalesce(sum(seats), 0) into v_booked
   from bookings
-  where slot_id = p_slot_id and status = 'confirmed';
+  where slot_id = p_slot_id and status != 'cancelled';
 
   -- 3. Refuse if not enough seats left
   if v_booked + p_seats > v_capacity then
@@ -91,10 +91,10 @@ begin
     return v_booking;
   end if;
 
-  -- 4. Count the confirmed seats
+  -- 4. Count the seats already sold, overbooked ones included
   select coalesce(sum(seats), 0) into v_booked
   from bookings
-  where slot_id = v_slot_id and status = 'confirmed';
+  where slot_id = v_slot_id and status != 'cancelled';
 
   -- 5. Not enough seats: flag it instead of refusing
   if v_booked + p_seats > v_capacity then

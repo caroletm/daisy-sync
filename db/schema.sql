@@ -42,10 +42,10 @@ create table public.bookings (
   created_at         timestamptz not null default now()
 );
 
--- Speeds up counting booked seats: SUM(seats) of a slot's confirmed bookings.
-create index bookings_slot_confirmed_idx
+-- Speeds up counting booked seats: SUM(seats) of a slot's bookings that are not cancelled.
+create index bookings_slot_active_idx
   on public.bookings (slot_id)
-  where status = 'confirmed';
+  where status != 'cancelled';
 
 -- Link between a Daisy slot and its session on a partner platform.
 -- last_pushed_capacity: last capacity successfully pushed, used for reconciliation.
