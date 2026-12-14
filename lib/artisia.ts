@@ -1,5 +1,35 @@
 import { supabase } from "./supabase";
 
+// How many seats Artisia can sell: total seats minus the seats sold by Daisy
+async function getArtisiaCapacity(slotId: string) {
+  // 1. Read the total number of seats of this slot
+  const { data: slot, error: slotError } = await supabase
+    .from("slots")
+    .select("capacity")
+    .eq("id", slotId)
+    .single();
+
+  if (slotError) throw new Error(slotError.message);
+
+  // 2. Read the bookings sold by Daisy
+  const { data: bookings, error: bookingsError } = await supabase
+    .from("bookings")
+    .select("seats")
+    .eq("slot_id", slotId)
+    .eq("source", "daisy")
+    .eq("status", "confirmed");
+
+  if (bookingsError) throw new Error(bookingsError.message);
+
+  // 3. Add up the seats sold by Daisy
+  let soldByDaisy = 0;
+  for (const booking of bookings) {
+    soldByDaisy += booking.seats;
+  }
+
+  return slot.capacity - soldByDaisy;
+}
+
 // Tells Artisia how many seats it can sell for this slot
 export async function pushCapacity(slotId: string) {
   // 1. Find the name of this slot at Artisia
@@ -13,31 +43,8 @@ export async function pushCapacity(slotId: string) {
   if (sessionError) throw new Error(sessionError.message);
   if (!session) return; // Not sold on Artisia: nobody to tell
 
-    // 2. Read the total number of seats of this slot
-  const { data: slot, error: slotError } = await supabase
-    .from("slots")
-    .select("capacity")
-    .eq("id", slotId)
-    .single();
-
-  if (slotError) throw new Error(slotError.message);
-
-  // Read the bookings sold by Daisy
-  const { data: bookings, error: bookingsError } = await supabase
-    .from("bookings")
-    .select("seats")
-    .eq("slot_id", slotId)
-    .eq("source", "daisy")
-    .eq("status", "confirmed");
-
-  if (bookingsError) throw new Error(bookingsError.message);
-
-  // Add up the seats sold by Daisy
-  let soldByDaisy = 0;
-  for (const booking of bookings) {
-    soldByDaisy += booking.seats;
-  }
-  const capacity = slot.capacity - soldByDaisy;
+  // 2. Compute the number of seats Artisia can sell
+  const capacity = await getArtisiaCapacity(slotId);
 
   // 3. Send this number to Artisia
   const url = `${process.env.ARTISIA_API_URL}/sessions/${session.session_id}`;
@@ -62,4 +69,37 @@ export async function pushCapacity(slotId: string) {
 
   if (updateError) throw new Error(updateError.message);
 
+}
+
+// Finds the slots where Artisia has the wrong number of seats, and sends the right one
+export async function syncCapacities() {
+  // 1. Read all the slots sold on Artisia
+  const { data: sessions, error } = await supabase
+    .from("partner_sessions")
+    .select("slot_id, last_pushed_capacity")
+    .eq("partner", "artisia");
+
+  if (error) throw new Error(error.message);
+
+  let repaired = 0;
+  let failed = 0;
+
+  // 2. Check them one by one
+  for (const session of sessions) {
+    try {
+      const capacity = await getArtisiaCapacity(session.slot_id);
+
+      // Artisia already has the right number: nothing to do
+      if (capacity === session.last_pushed_capacity) continue;
+
+      await pushCapacity(session.slot_id);
+      repaired++;
+    } catch (e) {
+      // One slot failed: keep going with the others
+      console.error("Sync failed for slot", session.slot_id, e);
+      failed++;
+    }
+  }
+
+  return { checked: sessions.length, repaired, failed };
 }
