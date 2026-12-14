@@ -1,0 +1,9 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "schedules": {
+    "sync-artisia": {
+      "schedule": "*/15 * * * *",
+      "path": "/api/sync-artisia"
+    }
+  }
+}
