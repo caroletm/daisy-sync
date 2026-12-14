@@ -11,6 +11,19 @@ plateforme partenaire fictive.
 Je n'ai pas utilisé Tailwind, proposé dans l'énoncé : le sujet porte sur l'API, et
 je n'ai que deux pages très simples. Un peu de CSS suffit, sans outil en plus.
 
+## En bref
+
+1. **Surréservation :** impossible entre deux clients de Daisy, grâce à un verrou
+   dans la base. Encore possible entre Daisy et Artisia.
+2. **Panne d'Artisia :** les ventes continuent, l'artisan voit une alerte, et l'écart
+   se répare tout seul.
+3. **Webhook reçu trois fois :** il est traité une seule fois.
+4. **Mon choix :** ne jamais surréserver, quitte à perdre une vente.
+
+La principale limite : la signature des webhooks n'est pas vérifiée.
+
+Les réponses à la partie 2 sont [à la fin de ce fichier](#partie-2).
+
 ## Comment ça marche
 
 Daisy est la source de vérité : c'est sa base qui sait combien de places sont
@@ -288,3 +301,94 @@ curl http://localhost:3000/api/alerts
 # Lancer le rattrapage (en local, la tâche automatique ne tourne pas)
 curl -X POST http://localhost:3000/api/sync-artisia
 ```
+
+## Partie 2
+
+### Mon journal de bord
+
+**Temps passé :** environ 13h30. Vendredi 4h30, samedi 1h, dimanche 5h, lundi 3h.
+
+**Dans quel ordre :**
+
+- **Vendredi :** les tables, la réservation dans Daisy, le bug de surréservation
+  reproduit puis corrigé, le début du webhook.
+- **Samedi :** l'enregistrement des ventes d'Artisia.
+- **Dimanche :** les annulations d'Artisia, l'envoi des places à Artisia, la mise en
+  ligne, le README.
+- **Lundi :** le rattrapage après une panne, le changement de capacité, les alertes
+  et la page des créneaux.
+
+**Ce qui m'a bloquée :** les fonctions PostgreSQL, nouvelles pour moi.
+
+**Ce que j'ai abandonné :** la vérification de la signature des webhooks. J'ai
+compris le principe, mais je préfère ne pas livrer du code que je ne maîtrise pas
+assez.
+
+**L'IA :** je l'ai pas mal utilisée pour aller plus vite, pour le code et la
+rédaction. Les choix sont les miens.
+
+**Pourquoi plus de 4 à 6h :** j'aurais pu livrer plus vite, mais je voulais comprendre
+ce que je rendais. Je n'avais jamais travaillé avec des webhooks, un système de
+réservation ou des fonctions PostgreSQL. J'ai préféré prendre ce temps pour livrer
+un travail plus fiable.
+
+### Le tri de tickets
+
+Du plus au moins envie :
+
+1. **API publique pour les partenaires** (ticket 6). Je viens de me brancher sur
+   Artisia et j'ai vu ce qui complique la vie d'un développeur. J'ai envie de
+   construire l'inverse : une API claire et bien documentée.
+2. **Dates d'un partenaire changées** (ticket 1). C'est proche de ce que je viens de
+   coder, et chaque heure compte pour les artisans.
+3. **Filtre par type de cours** (ticket 4). C'est simple, et les artisans le
+   réclament.
+4. **Design system** (ticket 8). J'ai des appétences en front, et c'est un bon
+   moyen de découvrir tous les écrans de Daisy.
+5. **Abandon dans le widget** (ticket 5). Personne ne sait pourquoi : j'ai envie de
+   chercher, et de progresser en Next.js.
+6. **Calendrier lent** (ticket 2). Je veux comprendre d'où viennent les lenteurs.
+7. **Paiement sur place par TPE** (ticket 3). Je n'en ai jamais fait, je suis
+   curieuse de voir comment ça marche.
+8. **Export comptable** (ticket 7). La comptabilité ne m'attire pas.
+
+**Ce que ça dit de moi :**
+
+Je suis plus à l'aise en front, mais ce sujet m'a donné envie d'aller plus loin côté
+back-end et partenaires. J'aime alterner entre les deux : changer de type de travail
+me garde motivée. La comptabilité m'attire moins, mais elle touche à l'argent des
+artisans : je la traiterais avec le même sérieux.
+
+### Mes deux premières semaines
+
+**Semaine 1 : comprendre**
+
+- J'échange avec les développeurs : comment ils travaillent, ce qui marche, ce qui
+  les freine.
+- Je parle avec Charlotte de la vision du produit, et avec mon PM des priorités du
+  moment.
+- Je demande à ceux qui parlent aux clients, comme les commerciaux, quels problèmes
+  reviennent le plus.
+- J'installe le projet, puis je suis une réservation du clic jusqu'à la base de
+  données, pour comprendre le code et les tables.
+
+**Semaine 2 : livrer petit**
+
+- Je choisis avec mon PM un petit ticket utile aux artisans, comme le filtre par
+  type de cours.
+- Je le mets en ligne après la relecture d'un développeur, pour apprendre tout le
+  parcours jusqu'à la production.
+- Je partage à l'équipe ce qui m'a surprise ou bloquée et je continue sur d'autres tickets, j'échange pour valider ce qui est prioritaire.
+
+### La question technique que j'aurais posée
+
+**Ma question :** si un artisan crée un cours directement sur Artisia, sans passer
+par Daisy, que doit faire Daisy ? L'ajouter toute seule au planning, au risque de
+l'avoir en double ? Ou demander à l'artisan si ce cours existe déjà ?
+
+**Ce que j'ai supposé :** tous les cours sont créés dans Daisy, puis publiés chez
+Artisia. C'est plus simple, et Daisy reste l'outil principal de l'artisan. La
+limite : si un cours est créé ailleurs, ses ventes ne sont pas enregistrées. Pour
+repérer ces cours, je pourrais appeler `GET /sessions` : leur `external_ref` est
+vide. Il faudrait ensuite un écran où l'artisan indique à quel cours Daisy correspond
+chaque cours trouvé sur Artisia.
